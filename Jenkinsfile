@@ -1,53 +1,40 @@
 pipeline {
     agent any
 
+    environment {
+        SPOTBUGS_JAR = 'spotbugs-4.9.3/spotbugs-4.9.3/lib/spotbugs.jar'
+        FSBUGS_PLUGIN = 'fsb/lib/findsecbugs-plugin-1.14.0.jar'
+        OUTPUT_SARIF = 'findsecbugs-report.sarif'
+        TARGET_JAR   = 'vulnearblesqlapp-0.0.1-SNAPSHOT.jar'
+    }
+
     stages {
-        stage('Build') {
-            stages {
-                stage('Compile') {
-                    steps {
-                        echo 'Compiling...'
-                        sleep 10
-                    }
-                }
-                stage('Package') {
-                    steps {
-                        echo 'Packaging...'
-                        sleep 5
-                    }
+        stage('Run SpotBugs + FindSecBugs') {
+            steps {
+                script {
+                    sh '''
+                    java -jar $SPOTBUGS_JAR \
+                      -textui \
+                      -pluginList $FSBUGS_PLUGIN \
+                      -sarif \
+                      -output $OUTPUT_SARIF \
+                      $TARGET_JAR
+                    '''
                 }
             }
         }
 
-        stage('Registering build artifact') {
+        stage('Display SARIF Report') {
             steps {
-                echo 'Registering the metadata'
-                echo 'Another echo to make the pipeline a bit more complex'
-                registerBuildArtifactMetadata(
-                    name: "artifacts-ninja-PROD-e2e-testing-01",
-                    version: "0.0.1",
-                    type: "docker",
-                    url: "http://your-url-here.com",
-                    digest: "6f637064707039346163663237383938",
-                    label: "PROD-ninja"
-                )
-            }
-        }
-
-        stage('Test') {
-            steps {
-                echo 'Running Unit Tests...'
-                sleep 10
-                echo 'Running Integration Tests...'
-                sleep 5
-            }
-        }
-
-        stage('Deploy') {
-            steps {
-                echo 'Deploying...'
-                sleep 5
+                sh 'cat findsecbugs-report.sarif'
             }
         }
     }
-}
+
+    post {
+        always {
+            archiveArtifacts artifacts: "${OUTPUT_SARIF}", fingerprint: true
+        }
+    }
+} 
+ 
